@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Estimativa de Esforço</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.3/babel.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{
+  --navy:#1C1A4E;--navy2:#2A2875;--navy3:#3D3A8C;
+  --orange:#F05A28;--orange2:#D44E22;--orange-light:#FFF0EB;
+  --blue-light:#ECEEFF;--green:#E2EFDA;--green-txt:#375623;
+  --red-light:#FCE4D6;--red-txt:#C00000;
+  --border:#DDE2F0;--bg:#F4F6F9;--white:#fff;
+  --text:#1a1a2e;--text2:#5a5a7a;--text3:#9090b0;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI",Arial,sans-serif;font-size:13px;background:var(--bg);color:var(--text)}
+input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
+input[type=number]{-moz-appearance:textfield}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-thumb{background:#c0c8e0;border-radius:3px}
+::-webkit-scrollbar-track{background:#eef0f8}
+.sec-title{background:var(--navy);color:#fff;padding:10px 16px;font-weight:700;font-size:13px;border-radius:8px 8px 0 0;display:flex;align-items:center;gap:8px}
+.sec-body{background:var(--white);border:1px solid var(--border);border-top:none;border-radius:0 0 8px 8px;padding:16px}
+.card-grid{display:grid;gap:12px;margin-bottom:16px}
+.card{background:var(--white);border-radius:10px;padding:16px;box-shadow:0 1px 6px rgba(28,26,78,.08);border-left:4px solid var(--navy)}
+.card .val{font-size:26px;font-weight:700}
+.card .sub{font-size:10px;color:var(--text2);margin-top:2px}
+.card .lbl{font-size:11px;font-weight:600;color:var(--text2);margin-top:5px}
+.tbl-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:12px}
+thead{position:sticky;top:0;z-index:10}
+th{background:var(--navy);color:#fff;padding:8px 7px;text-align:center;border:1px solid rgba(255,255,255,.15);font-size:11px;white-space:nowrap}
+th.al{text-align:left}
+td{padding:4px 7px;border:1px solid var(--border)}
+tr:nth-child(even) td{background:#f8f9fd}
+tr:hover td{background:#f0f2ff!important}
+.td-in{background:var(--orange-light)!important}
+.td-in input,.td-in select{border:none;background:transparent;color:#6b2800;font-weight:600;width:100%;font-size:12px;padding:0;font-family:inherit}
+.td-in input:focus,.td-in select:focus{outline:none}
+.td-calc{background:var(--blue-light)!important;color:var(--navy2);text-align:center}
+.td-tot{background:var(--green)!important;color:var(--green-txt);font-weight:700;text-align:center}
+.td-pos{background:var(--green)!important;color:var(--green-txt);font-weight:700;text-align:center}
+.td-neg{background:var(--red-light)!important;color:var(--red-txt);font-weight:700;text-align:center}
+.tfoot-row td{background:var(--navy)!important;color:#fff!important;font-weight:700;text-align:center;padding:7px 7px}
+.tfoot-row td.gold{color:#ffd580!important}
+.btn{padding:7px 16px;border:none;border-radius:6px;cursor:pointer;font-size:12px;font-weight:700;font-family:inherit;transition:.15s}
+.btn-primary{background:var(--orange);color:#fff}.btn-primary:hover{background:var(--orange2)}
+.btn-sm{padding:4px 10px;font-size:11px}
+.field-lbl{font-size:12px;font-weight:600;color:var(--text);padding:4px 0}
+.field-inp{border:1.5px solid var(--border);padding:6px 10px;border-radius:6px;font-size:12px;background:var(--orange-light);color:#6b2800;font-weight:600;width:100%;font-family:inherit}
+.field-inp:focus{outline:none;border-color:var(--orange);box-shadow:0 0 0 3px rgba(240,90,40,.15)}
+.badge{display:inline-block;padding:2px 7px;border-radius:20px;font-size:10px;font-weight:700}
+.badge-dev{background:var(--blue-light);color:var(--navy2)}
+.badge-outro{background:var(--green);color:var(--green-txt)}
+.note{font-size:11px;color:var(--text2);font-style:italic;margin-top:8px}
+.info-box{background:var(--blue-light);border:1px solid #c8d0ff;border-radius:8px;padding:10px 14px;font-size:12px;color:var(--navy2);margin-bottom:12px}
+.cost-highlight{background:linear-gradient(135deg,var(--navy) 0%,var(--navy2) 100%);color:#fff;border-radius:10px;padding:20px;text-align:center}
+.cost-highlight .big{font-size:32px;font-weight:700;color:#ffd580}
+.cost-highlight .sub{font-size:11px;opacity:.75;margin-top:4px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useMemo,useEffect}=React;
+
+const N_SPR=12;
+const CX_OPTS=["Baixa","Média","Alta","Muito Alta"];
+const SK="est-esforco-v3";
+
+const DEFAULT_PROFILES=[
+  {id:1,nome:"DevOps",  tipo:"Outro",pct:8, sal:""},
+  {id:2,nome:"UXUI",    tipo:"Outro",pct:8, sal:""},
+  {id:3,nome:"DS",      tipo:"Outro",pct:12,sal:""},
+  {id:4,nome:"COD SÊNIOR",tipo:"DEV",pct:29,sal:""},
+  {id:5,nome:"COD PLENO", tipo:"DEV",pct:23,sal:""},
+  {id:6,nome:"QA",      tipo:"Outro",pct:9, sal:""},
+  {id:7,nome:"SM",      tipo:"Outro",pct:11,sal:""},
+];
+
+const ICFG={
+  nomeProjeto:"Novo Projeto",cliente:"",responsavel:"",
+  margemSeguranca:20,fatorDev:1.5,
+  numSprints:6,duracaoSprint:2,horasSprint:80,
+  profiles:[...DEFAULT_PROFILES.map(p=>({...p}))]
+};
+
+const mkE=()=>Array.from({length:40},(_,i)=>({id:i+1,entrega:"",func:"",h:""}));
+const mkA=()=>Array.from({length:30},(_,i)=>({id:i+1,entrega:"",ativ:"",perfil:"",esf:""}));
+const mkT=(profiles)=>(profiles||DEFAULT_PROFILES).map(p=>({perfil:p.nome,prep:"",spr:Array(N_SPR).fill("")}));
+const mkH=()=>Array.from({length:50},(_,i)=>({id:i+1,proj:"",cu:"",pkg:"",hr:"",tr:"",cx:"",dt:"",obs:""}));
+const IS={cfg:ICFG,est:mkE(),ativ:mkA(),tl:mkT(ICFG.profiles),hist:mkH()};
+
+const calcRow=(devH,cfg)=>{
+  const h=parseFloat(devH);if(!h||isNaN(h)||h<=0)return null;
+  const profiles=cfg.profiles||DEFAULT_PROFILES;
+  const sumDevPct=profiles.filter(p=>p.tipo==="DEV").reduce((s,p)=>s+(parseFloat(p.pct)||0),0);
+  if(sumDevPct<=0)return null;
+  const effectiveDev=h*(cfg.fatorDev||1);
+  const totalH=effectiveDev*100/sumDevPct;
+  const res={dev:effectiveDev,total:totalH,totalM:totalH*(1+cfg.margemSeguranca/100)};
+  profiles.forEach(p=>{res[p.id]=totalH*(parseFloat(p.pct)||0)/100;});
+  return res;
+};
+
+const calcEP=(est,ativ,cfg)=>{
+  const profiles=cfg.profiles||DEFAULT_PROFILES;
+  return profiles.map(p=>{
+    const esp=est.reduce((s,r)=>{const cr=calcRow(r.h,cfg);return s+(cr?cr[p.id]||0:0);},0);
+    const atv=ativ.reduce((s,r)=>{if(r.perfil!==p.nome)return s;return s+(parseFloat(r.esf)||0);},0);
+    const sub=esp+atv,mar=sub*cfg.margemSeguranca/100;
+    return{perfil:p.nome,tipo:p.tipo,id:p.id,esp,atv,sub,mar,tot:sub+mar};
+  });
+};
+
+const calcCost=(perfilNome,plannedH,cfg)=>{
+  const p=(cfg.profiles||DEFAULT_PROFILES).find(p=>p.nome===perfilNome);
+  if(!p)return null;
+  const sal=parseFloat(p.sal);
+  if(!sal||!plannedH)return null;
+  return plannedH*sal*(cfg.duracaoSprint/4)/cfg.horasSprint;
+};
+
+const fn=n=>{if(n===null||n===undefined||n==="")return"-";return(+n.toFixed(1)).toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1});};
+const fR=n=>{if(!n&&n!==0)return"-";return(+n.toFixed(2)).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});};
+const fPct=n=>{if(!n&&n!==0)return"-";return(n*100).toFixed(1)+"%";};
+
+const load=()=>{try{const d=localStorage.getItem(SK);return d?JSON.parse(d):null;}catch{return null;}};
+const save=d=>{try{localStorage.setItem(SK,JSON.stringify(d));}catch{}};
+
+const syncTLWithProfiles=(oldProfiles,newProfiles,tl)=>{
+  let next=[...tl];
+  newProfiles.forEach(np=>{
+    const op=oldProfiles.find(p=>p.id===np.id);
+    if(op&&op.nome!==np.nome){next=next.map(r=>r.perfil===op.nome?{...r,perfil:np.nome}:r);}
+  });
+  newProfiles.forEach(np=>{
+    if(!next.find(r=>r.perfil===np.nome)){next=[...next,{perfil:np.nome,prep:"",spr:Array(N_SPR).fill("")}];}
+  });
+  const valid=new Set(newProfiles.map(p=>p.nome));
+  return next.filter(r=>valid.has(r.perfil));
+};
+
+const expXLSX=(st,ep)=>{
+  const{cfg,est,ativ,tl,hist}=st;
+  const profiles=cfg.profiles||DEFAULT_PROFILES;
+  const outroProfiles=profiles.filter(p=>p.tipo!=="DEV");
+  const wb=XLSX.utils.book_new();
+  const addS=(n,r)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(r),n);
+  const eH=["#","Entrega","Funcionalidade","DEV (h)",...outroProfiles.map(p=>p.nome),"Total (h)","Total c/ Margem"];
+  const eR=est.filter(r=>r.h).map((r,i)=>{const c=calcRow(r.h,cfg);if(!c)return null;
+    return[i+1,r.entrega,r.func,+c.dev.toFixed(1),...outroProfiles.map(p=>+(c[p.id]||0).toFixed(1)),+c.total.toFixed(1),+c.totalM.toFixed(1)];}).filter(Boolean);
+  const eT=eR.reduce((a,r)=>{for(let i=3;i<r.length;i++)a[i]=(a[i]||0)+r[i];return a;},{});
+  addS("Estimativa Especialista",[eH,...eR,["","","TOTAL",...Array.from({length:eH.length-3},(_,i)=>+(eT[i+3]||0).toFixed(1))]]);
+  addS("Atividades Complementares",[["#","Entrega","Atividade","Perfil","Esforço (h)"],
+    ...ativ.filter(r=>r.esf).map((r,i)=>[i+1,r.entrega,r.ativ,r.perfil,parseFloat(r.esf)||0])]);
+  addS("Esforço por Perfil",[["Perfil","Tipo","Especialista (h)","Ativ. Compl. (h)","Subtotal (h)","Margem (h)","Total Final (h)"],
+    ...ep.map(r=>[r.perfil,r.tipo,+r.esp.toFixed(1),+r.atv.toFixed(1),+r.sub.toFixed(1),+r.mar.toFixed(1),+r.tot.toFixed(1)])]);
+  const tlH=["Perfil","Tipo","Levantado (h)","Planejado (h)","Diferença (h)","Preparação",...Array.from({length:N_SPR},(_,i)=>`Sprint ${i+1}`)];
+  addS("Visão Geral",[tlH,...profiles.map(p=>{
+    const row=tl.find(r=>r.perfil===p.nome)||{prep:"",spr:Array(N_SPR).fill("")};
+    const lev=(ep.find(e=>e.perfil===p.nome)||{}).tot||0;
+    const plan=[row.prep,...row.spr].reduce((s,v)=>s+(parseFloat(v)||0),0);
+    return[p.nome,p.tipo,+lev.toFixed(1),+plan.toFixed(1),+(plan-lev).toFixed(1),parseFloat(row.prep)||0,...row.spr.map(v=>parseFloat(v)||0)];
+  })]);
+  addS("Histórico",[["Projeto","Funcionalidade","Pacote","H. DEV Real","Total Real","Complexidade","Data","Observações"],
+    ...hist.filter(r=>r.proj||r.cu).map(r=>[r.proj,r.cu,r.pkg,r.hr,r.tr,r.cx,r.dt,r.obs])]);
+  XLSX.writeFile(wb,`Estimativa-${cfg.nomeProjeto.replace(/\s+/g,"-")}.xlsx`);
+};
+
+const ST=({children,icon})=><div className="sec-title">{icon&&<span>{icon}</span>}{children}</div>;
+const SB=({children,p=16})=><div className="sec-body" style={{padding:p}}>{children}</div>;
+const TH=({children,w,bg,al})=>(
+  <th className={al?"al":""} style={{width:w,background:bg||undefined,minWidth:w}}>{children}</th>
+);
+const tdIn={padding:"2px 5px"};
+const iSt={border:"none",background:"transparent",color:"#6b2800",fontWeight:600,width:"100%",fontSize:12,padding:0,fontFamily:"inherit"};
+
+const TabCfg=({cfg,setCfg})=>{
+  const upd=(k,v)=>setCfg(c=>({...c,[k]:v}));
+  const profiles=cfg.profiles||DEFAULT_PROFILES;
+  const tot=profiles.reduce((s,p)=>s+(parseFloat(p.pct)||0),0);
+  const devTot=profiles.filter(p=>p.tipo==="DEV").reduce((s,p)=>s+(parseFloat(p.pct)||0),0);
+  const updProfile=(id,k,v)=>{
+    setCfg(c=>({...c,profiles:c.profiles.map(p=>p.id===id?{...p,[k]:k==="pct"?+(v)||0:v}:p)}));
+  };
+  const addProfile=()=>{
+    const newId=Math.max(0,...profiles.map(p=>p.id))+1;
+    setCfg(c=>({...c,profiles:[...c.profiles,{id:newId,nome:`Perfil ${newId}`,tipo:"DEV",pct:0,sal:""}]}));
+  };
+  const removeProfile=(id)=>{
+    if(profiles.length<=1)return;
+    setCfg(c=>({...c,profiles:c.profiles.filter(p=>p.id!==id)}));
+  };
+  const F=({label,field,type="text",suffix,small})=>(
+    <><div className="field-lbl">{label}</div>
+    <div style={{display:"flex",alignItems:"center",gap:6}}>
+      <input type={type} value={cfg[field]} min={type==="number"?0:undefined} className="field-inp"
+        style={{maxWidth:small?140:"100%"}}
+        onChange={e=>upd(field,type==="number"?+(e.target.value)||0:e.target.value)}/>
+      {suffix&&<span style={{fontSize:12,color:"var(--text2)",whiteSpace:"nowrap"}}>{suffix}</span>}
+    </div></>
+  );
+  const g2=cols=>({display:"grid",gridTemplateColumns:cols,gap:"7px 12px",alignItems:"center"});
+  return(
+    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:16}}>
+      <div>
+        <ST icon="📋">Dados do Projeto</ST><SB>
+          <div style={g2("140px 1fr")}><F label="Nome do Projeto" field="nomeProjeto"/><F label="Cliente" field="cliente"/><F label="Responsável" field="responsavel"/></div>
+        </SB>
+        <div style={{height:14}}/>
+        <ST icon="⚙️">Parâmetros de Cálculo</ST><SB>
+          <div style={g2("200px 1fr")}>
+            <F label="Margem de Segurança" field="margemSeguranca" type="number" suffix="%" small/>
+            <F label="Fator Desenvolvedor" field="fatorDev" type="number" suffix="×" small/>
+          </div>
+          <div className="info-box" style={{marginTop:10,marginBottom:0}}>
+            💡 <strong>Fator Desenvolvedor:</strong> valor DEV × {cfg.fatorDev} = esforço efetivo de dev. Ex: 100h × {cfg.fatorDev} = {(100*(cfg.fatorDev||1)).toFixed(0)}h efetivos.
+          </div>
+        </SB>
+        <div style={{height:14}}/>
+        <ST icon="🏃">Configuração de Sprints</ST><SB>
+          <div style={g2("200px 1fr")}>
+            <F label="Número de Sprints" field="numSprints" type="number" small/>
+            <F label="Duração por Sprint" field="duracaoSprint" type="number" suffix="sem." small/>
+            <F label="Capacidade / Sprint" field="horasSprint" type="number" suffix="h" small/>
+          </div>
+        </SB>
+      </div>
+      <div>
+        <ST icon="👥">Perfis, Distribuições e Salários</ST>
+        <SB p={0}>
+          <div style={{overflowX:"auto"}}>
+          <table>
+            <thead><tr>
+              <TH al w={130}>Nome</TH>
+              <TH w={80}>Tipo</TH>
+              <TH w={70}>Dist. (%)</TH>
+              <TH w={130}>Salário/mês (R$)</TH>
+              <TH w={36}></TH>
+            </tr></thead>
+            <tbody>
+              {profiles.map((p,i)=>(
+                <tr key={p.id} style={{background:i%2===0?"":"#f8f9fd"}}>
+                  <td className="td-in" style={{padding:"3px 6px"}}>
+                    <input value={p.nome} onChange={e=>updProfile(p.id,"nome",e.target.value)} style={{...iSt,textAlign:"left"}} placeholder="Nome..."/>
+                  </td>
+                  <td style={{padding:"2px 4px",textAlign:"center"}}>
+                    <select value={p.tipo} onChange={e=>updProfile(p.id,"tipo",e.target.value)}
+                      style={{border:"1px solid var(--border)",borderRadius:4,padding:"3px 5px",fontSize:11,width:"100%",fontFamily:"inherit",
+                        background:p.tipo==="DEV"?"var(--blue-light)":"var(--green)",
+                        color:p.tipo==="DEV"?"var(--navy2)":"var(--green-txt)",fontWeight:700}}>
+                      <option value="DEV">DEV</option>
+                      <option value="Outro">Outro</option>
+                    </select>
+                  </td>
+                  <td className="td-in" style={{padding:"3px 5px",textAlign:"center"}}>
+                    <input type="number" value={p.pct} min={0} max={100} onChange={e=>updProfile(p.id,"pct",e.target.value)} style={{...iSt,textAlign:"center",width:50}}/>
+                  </td>
+                  <td className="td-in" style={{padding:"3px 6px"}}>
+                    <input type="number" value={p.sal} placeholder="ex: 8000" onChange={e=>updProfile(p.id,"sal",e.target.value)} style={{...iSt}}/>
+                  </td>
+                  <td style={{textAlign:"center",padding:"2px"}}>
+                    <button onClick={()=>removeProfile(p.id)} disabled={profiles.length<=1}
+                      style={{background:"none",border:"none",cursor:profiles.length<=1?"not-allowed":"pointer",
+                        color:profiles.length<=1?"var(--text3)":"var(--red-txt)",fontSize:15,padding:"2px 5px",lineHeight:1}}>×</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot><tr className="tfoot-row">
+              <td style={{textAlign:"left",paddingLeft:10}}>TOTAL</td>
+              <td style={{fontSize:10,color:devTot>0?"#a5d6a7":"#ff8a65"}}>DEV: {devTot}%</td>
+              <td style={{color:tot===100?"#ffd580":"#ff8a65"}} className={tot===100?"gold":""}>{tot}%{tot!==100?" ⚠":""}</td>
+              <td/><td/>
+            </tr></tfoot>
+          </table>
+          </div>
+          <div style={{padding:"10px 12px",display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
+            <button onClick={addProfile} className="btn btn-primary btn-sm">+ Adicionar Perfil</button>
+            <p className="note" style={{margin:0}}><strong>DEV</strong> = distribuídos na Timeline · <strong>Outro</strong> = derivados do esforço DEV</p>
+          </div>
+        </SB>
+        <div style={{marginTop:14,background:"var(--white)",border:"1px solid var(--border)",borderRadius:8,padding:12}}>
+          <p style={{fontWeight:600,fontSize:12,marginBottom:8}}>🎨 Legenda</p>
+          <div style={{display:"flex",gap:14,flexWrap:"wrap"}}>
+            {[{bg:"var(--orange-light)",c:"#6b2800",l:"Entrada manual"},{bg:"var(--blue-light)",c:"var(--navy2)",l:"Calculado"},{bg:"var(--green)",c:"var(--green-txt)",l:"Total final"}].map(({bg,c,l})=>(
+              <span key={l} style={{display:"flex",alignItems:"center",gap:6,fontSize:11}}>
+                <span style={{background:bg,color:c,padding:"2px 10px",borderRadius:4,fontWeight:700,border:"1px solid #ddd"}}>Abc</span>{l}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const TabEst=({est,setEst,cfg})=>{
+  const upd=(i,k,v)=>setEst(r=>{const a=[...r];a[i]={...a[i],[k]:v};return a;});
+  const profiles=cfg.profiles||DEFAULT_PROFILES;
+  const outroProfiles=profiles.filter(p=>p.tipo!=="DEV");
+  const calcs=useMemo(()=>est.map(r=>calcRow(r.h,cfg)),[est,cfg]);
+  const tots=useMemo(()=>{
+    const init={dev:0,total:0,totalM:0};
+    outroProfiles.forEach(p=>{init[p.id]=0;});
+    return calcs.reduce((a,c)=>{
+      if(!c)return a;
+      const n={...a,dev:a.dev+(c.dev||0),total:a.total+(c.total||0),totalM:a.totalM+(c.totalM||0)};
+      outroProfiles.forEach(p=>{n[p.id]=(a[p.id]||0)+(c[p.id]||0);});
+      return n;
+    },init);
+  },[calcs,outroProfiles]);
+  return(
+    <div>
+      <div className="info-box">
+        💡 <strong>Instrução:</strong> Preencha <strong>Entrega</strong>, <strong>Funcionalidade</strong> e horas de <strong>DEV</strong>.
+        Valor × Fator Desenvolvedor (×{cfg.fatorDev}) → esforço efetivo. Demais perfis calculados proporcionalmente.
+      </div>
+      <div className="tbl-wrap" style={{maxHeight:540}}>
+        <table>
+          <thead><tr>
+            <TH w={32}>#</TH>
+            <TH w={140} al>Entrega</TH>
+            <TH w={210} al>Funcionalidade</TH>
+            <TH w={100} bg="#7D5A00">DEV (h)</TH>
+            {outroProfiles.map(p=><TH key={p.id} w={75}>{p.nome}</TH>)}
+            <TH w={90}>Total (h)</TH>
+            <TH w={110} bg="#375623">c/ Margem (h)</TH>
+          </tr></thead>
+          <tbody>
+            {est.map((row,i)=>{
+              const c=calcs[i];
+              return(
+                <tr key={row.id}>
+                  <td style={{textAlign:"center",color:"var(--text3)",fontSize:11}}>{i+1}</td>
+                  <td className="td-in" style={tdIn}><input value={row.entrega} onChange={e=>upd(i,"entrega",e.target.value)} style={{...iSt,textAlign:"left"}} placeholder="Entrega..."/></td>
+                  <td className="td-in" style={tdIn}><input value={row.func} onChange={e=>upd(i,"func",e.target.value)} style={{...iSt,textAlign:"left"}} placeholder="Funcionalidade..."/></td>
+                  <td className="td-in" style={{...tdIn,textAlign:"center"}}><input type="number" value={row.h} onChange={e=>upd(i,"h",e.target.value)} style={{...iSt,textAlign:"center"}} placeholder="0"/></td>
+                  {outroProfiles.map(p=><td key={p.id} className="td-calc">{c?fn(c[p.id]):""}</td>)}
+                  <td style={{textAlign:"center",background:"#eef2ff",fontWeight:700}}>{c?fn(c.total):""}</td>
+                  <td className="td-tot">{c?fn(c.totalM):""}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot><tr className="tfoot-row">
+            <td colSpan={3} style={{textAlign:"right"}}>TOTAL GERAL</td>
+            <td>{fn(tots.dev)}</td>
+            {outroProfiles.map(p=><td key={p.id}>{fn(tots[p.id])}</td>)}
+            <td>{fn(tots.total)}</td>
+            <td className="gold">{fn(tots.totalM)}</td>
+          </tr></tfoot>
+        </table>
+      </div>
+      <p className="note" style={{marginTop:8}}>ℹ️ DEV × Fator {cfg.fatorDev} = esforço efetivo · Margem: {cfg.margemSeguranca}% · Preenchidas: {est.filter(r=>r.h).length}/{est.length}</p>
+    </div>
+  );
+};
+
+const TabAtiv=({ativ,setAtiv,cfg})=>{
+  const upd=(i,k,v)=>setAtiv(r=>{const a=[...r];a[i]={...a[i],[k]:v};return a;});
+  const profiles=cfg.profiles||DEFAULT_PROFILES;
+  const totEsf=useMemo(()=>ativ.reduce((s,r)=>s+(parseFloat(r.esf)||0),0),[ativ]);
+  const sel={border:"none",background:"transparent",color:"#6b2800",fontWeight:600,width:"100%",fontSize:12,fontFamily:"inherit"};
+  return(
+    <div>
+      <div className="info-box">💡 Registre atividades fora do escopo das funcionalidades (ex.: preparação de ambiente, reuniões, treinamentos).</div>
+      <div className="tbl-wrap" style={{maxHeight:540}}>
+        <table>
+          <thead><tr>
+            <TH w={32}>#</TH><TH w={150} al>Entrega</TH><TH w={230} al>Atividade</TH>
+            <TH w={140}>Perfil</TH><TH w={100} bg="#7D5A00">Esforço (h)</TH>
+          </tr></thead>
+          <tbody>
+            {ativ.map((row,i)=>(
+              <tr key={row.id}>
+                <td style={{textAlign:"center",color:"var(--text3)",fontSize:11}}>{i+1}</td>
+                <td className="td-in" style={tdIn}><input value={row.entrega} onChange={e=>upd(i,"entrega",e.target.value)} style={{...iSt,textAlign:"left"}} placeholder="Entrega..."/></td>
+                <td className="td-in" style={tdIn}><input value={row.ativ} onChange={e=>upd(i,"ativ",e.target.value)} style={{...iSt,textAlign:"left"}} placeholder="Atividade..."/></td>
+                <td className="td-in" style={{...tdIn,padding:"2px 4px"}}>
+                  <select value={row.perfil} onChange={e=>upd(i,"perfil",e.target.value)} style={sel}>
+                    <option value="">— Perfil —</option>
+                    {profiles.map(p=><option key={p.id} value={p.nome}>{p.nome}</option>)}
+                  </select>
+                </td>
+                <td className="td-in" style={{...tdIn,textAlign:"center"}}><input type="number" value={row.esf} onChange={e=>upd(i,"esf",e.target.value)} style={{...iSt,textAlign:"center"}} placeholder="0"/></td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot><tr className="tfoot-row">
+            <td colSpan={4} style={{textAlign:"right"}}>TOTAL ESFORÇO</td>
+            <td className="gold">{fn(totEsf)}</td>
+          </tr></tfoot>
+        </table>
+      </div>
+      <p className="note" style={{marginTop:8}}>ℹ️ Preenchidas: {ativ.filter(r=>r.esf).length}/{ativ.length}</p>
+    </div>
+  );
+};
+
+const TabVG=({tl,setTL,cfg,ep,est})=>{
+  const profiles=cfg.profiles||DEFAULT_PROFILES;
+  const epTotSub=useMemo(()=>ep.reduce((s,r)=>s+r.sub,0),[ep]);
+  const epTot=useMemo(()=>ep.reduce((s,r)=>s+r.tot,0),[ep]);
+  const getTLRow=nome=>tl.find(r=>r.perfil===nome)||{perfil:nome,prep:"",spr:Array(N_SPR).fill("")};
+  const updPrep=(nome,v)=>setTL(prev=>{
+    const idx=prev.findIndex(r=>r.perfil===nome);
+    if(idx>=0){const a=[...prev];a[idx]={...a[idx],prep:v};return a;}
+    return [...prev,{perfil:nome,prep:v,spr:Array(N_SPR).fill("")}];
+  });
+  const updSpr=(nome,si,v)=>setTL(prev=>{
+    const idx=prev.findIndex(r=>r.perfil===nome);
+    if(idx>=0){const a=[...prev];const s=[...a[idx].spr];s[si]=v;a[idx]={...a[idx],spr:s};return a;}
+    const nr={perfil:nome,prep:"",spr:Array(N_SPR).fill("")};nr.spr[si]=v;return [...prev,nr];
+  });
+  const tlRows=useMemo(()=>profiles.map(p=>{
+    const row=getTLRow(p.nome);
+    const lev=(ep.find(e=>e.perfil===p.nome)||{}).tot||0;
+    const planned=[row.prep,...row.spr].reduce((s,v)=>s+(parseFloat(v)||0),0);
+    return{...row,perfil:p.nome,tipo:p.tipo,lev,planned,diff:planned-lev};
+  }),[tl,ep,profiles]);
+  const tlTot=useMemo(()=>({
+    lev:tlRows.reduce((s,r)=>s+r.lev,0),
+    planned:tlRows.reduce((s,r)=>s+r.planned,0),
+    diff:tlRows.reduce((s,r)=>s+r.diff,0),
+  }),[tlRows]);
+  const costRows=useMemo(()=>profiles.map(p=>{
+    const row=tlRows.find(r=>r.perfil===p.nome)||{planned:0};
+    const plannedH=row.planned;
+    const totalCap=cfg.numSprints*cfg.horasSprint;
+    const util=totalCap>0?plannedH/totalCap:0;
+    return{perfil:p.nome,tipo:p.tipo,plannedH,util,cost:calcCost(p.nome,plannedH,cfg),sal:parseFloat(p.sal)||null};
+  }),[tlRows,cfg,profiles]);
+  const totalCost=useMemo(()=>costRows.reduce((s,r)=>s+(r.cost||0),0),[costRows]);
+  const hasSalaries=useMemo(()=>profiles.some(p=>parseFloat(p.sal)>0),[profiles]);
+  const entregas=useMemo(()=>{
+    const m={};
+    est.forEach(r=>{if(!r.entrega||!r.h)return;const c=calcRow(r.h,cfg);if(!c)return;
+      if(!m[r.entrega])m[r.entrega]={dev:0,tm:0};m[r.entrega].dev+=c.dev;m[r.entrega].tm+=c.totalM;});
+    return Object.entries(m).map(([n,v])=>({n,...v}));
+  },[est,cfg]);
+  const nSpr=Math.min(cfg.numSprints,N_SPR);
+  return(
+    <div>
+      <div className="card-grid" style={{gridTemplateColumns:`repeat(${hasSalaries?4:3},1fr)`}}>
+        {[
+          {l:"Total sem Margem",v:fn(epTotSub)+" h",s:`${est.filter(r=>r.h).length} funcionalidades`,c:"var(--navy)"},
+          {l:"Total com Margem",v:fn(epTot)+" h",s:`Margem: ${cfg.margemSeguranca}%`,c:"var(--orange)"},
+          {l:"Duração do Projeto",v:`${cfg.numSprints} sprints`,s:`${cfg.numSprints*cfg.duracaoSprint} semanas`,c:"var(--navy2)"},
+          ...(hasSalaries?[{l:"Custo Total",v:"R$ "+fR(totalCost),s:"salários configurados",c:"#2E7D32"}]:[]),
+        ].map(({l,v,s,c})=>(
+          <div key={l} className="card" style={{borderLeftColor:c}}>
+            <div className="val" style={{color:c}}>{v}</div>
+            <div className="sub">{s}</div>
+            <div className="lbl">{l}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{marginBottom:16}}>
+        <ST icon="👥">Esforço por Perfil</ST>
+        <SB p={0}><div className="tbl-wrap"><table>
+          <thead><tr>
+            <TH w={140} al>Perfil</TH><TH w={70}>Tipo</TH>
+            <TH w={130} bg="var(--navy2)">Especialista (h)</TH>
+            <TH w={140} bg="var(--navy2)">Ativ. Compl. (h)</TH>
+            <TH w={110}>Subtotal (h)</TH><TH w={110}>Margem (h)</TH>
+            <TH w={140} bg="#375623">Total Final (h)</TH>
+          </tr></thead>
+          <tbody>
+            {ep.map(r=>(
+              <tr key={r.perfil}>
+                <td style={{fontWeight:600,paddingLeft:12}}>{r.perfil}</td>
+                <td style={{textAlign:"center"}}><span className={r.tipo==="DEV"?"badge badge-dev":"badge badge-outro"}>{r.tipo}</span></td>
+                <td className="td-calc">{fn(r.esp)}</td><td className="td-calc">{fn(r.atv)}</td>
+                <td style={{textAlign:"center",fontWeight:700}}>{fn(r.sub)}</td>
+                <td style={{textAlign:"center"}}>{fn(r.mar)}</td>
+                <td className="td-tot">{fn(r.tot)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot><tr className="tfoot-row">
+            <td colSpan={2} style={{textAlign:"left",paddingLeft:12}}>TOTAL</td>
+            <td>{fn(ep.reduce((s,r)=>s+r.esp,0))}</td><td>{fn(ep.reduce((s,r)=>s+r.atv,0))}</td>
+            <td>{fn(ep.reduce((s,r)=>s+r.sub,0))}</td><td>{fn(ep.reduce((s,r)=>s+r.mar,0))}</td>
+            <td className="gold">{fn(epTot)}</td>
+          </tr></tfoot>
+        </table></div></SB>
+      </div>
+      <div style={{marginBottom:16}}>
+        <ST icon="📅">Timeline Ágil — Alocação por Sprint</ST>
+        <SB p={0}><div className="tbl-wrap"><table style={{minWidth:900}}>
+          <thead><tr>
+            <TH w={120} al>Perfil</TH><TH w={65}>Tipo</TH>
+            <TH w={120} bg="#2E7D32">Levantado (h)</TH>
+            <TH w={115} bg="var(--navy2)">Planejado (h)</TH>
+            <TH w={100}>Diferença (h)</TH>
+            <TH w={80} bg="#7D5A00">Prep. (h)</TH>
+            {Array.from({length:nSpr},(_,i)=><TH key={i} w={75} bg="var(--navy3)">S{i+1}</TH>)}
+          </tr></thead>
+          <tbody>
+            {tlRows.map(row=>{
+              const dc=row.diff>0?"td-pos":row.diff<0?"td-neg":"";
+              const r=getTLRow(row.perfil);
+              return(
+                <tr key={row.perfil}>
+                  <td style={{fontWeight:600,paddingLeft:10}}>{row.perfil}</td>
+                  <td style={{textAlign:"center"}}><span className={row.tipo==="DEV"?"badge badge-dev":"badge badge-outro"} style={{fontSize:9}}>{row.tipo}</span></td>
+                  <td className="td-tot">{fn(row.lev)}</td>
+                  <td className="td-calc">{fn(row.planned)}</td>
+                  <td className={dc||""} style={{textAlign:"center"}}>{row.lev===0&&row.planned===0?"-":fn(row.diff)}</td>
+                  <td className="td-in" style={tdIn}><input type="number" value={r.prep||""} onChange={e=>updPrep(row.perfil,e.target.value)} style={{...iSt,textAlign:"center",fontSize:11}} placeholder="0"/></td>
+                  {Array.from({length:nSpr},(_,si)=>(
+                    <td key={si} className="td-in" style={tdIn}><input type="number" value={(r.spr||[])[si]||""} onChange={e=>updSpr(row.perfil,si,e.target.value)} style={{...iSt,textAlign:"center",fontSize:11}} placeholder="0"/></td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot><tr className="tfoot-row">
+            <td colSpan={2} style={{textAlign:"left",paddingLeft:10}}>TOTAL</td>
+            <td className="gold">{fn(tlTot.lev)}</td><td>{fn(tlTot.planned)}</td>
+            <td style={{background:tlTot.diff>=0?"var(--navy)":"#c00000",color:"#fff"}}>{fn(tlTot.diff)}</td>
+            <td colSpan={nSpr+1}/>
+          </tr></tfoot>
+        </table></div>
+        <p className="note" style={{padding:"8px 12px"}}>🟢 Sobrealocado · 🔴 Subalocado · Capacidade/sprint: {cfg.horasSprint}h · Perfis <span className="badge badge-dev">DEV</span> = distribuir horas manualmente entre os desenvolvedores</p>
+        </SB>
+      </div>
+      <div style={{marginBottom:16}}>
+        <ST icon="💰">Análise de Custos por Perfil</ST>
+        <SB p={0}>
+          {!hasSalaries?(
+            <div style={{padding:16,textAlign:"center",color:"var(--text2)",fontStyle:"italic"}}>⚙️ Configure os salários em <strong>Configurações → Perfis</strong> para ativar.</div>
+          ):(
+            <><div className="tbl-wrap"><table>
+              <thead><tr>
+                <TH w={130} al>Perfil</TH><TH w={130}>Salário/mês (R$)</TH>
+                <TH w={130}>H. Planejadas</TH><TH w={130}>Capacidade Total</TH>
+                <TH w={100}>Utilização</TH><TH w={150} bg="#2E7D32">Custo (R$)</TH>
+              </tr></thead>
+              <tbody>
+                {costRows.map(r=>(
+                  <tr key={r.perfil}>
+                    <td style={{fontWeight:600,paddingLeft:12}}>{r.perfil}</td>
+                    <td style={{textAlign:"center"}}>{r.sal?"R$ "+fR(r.sal):"-"}</td>
+                    <td style={{textAlign:"center"}}>{fn(r.plannedH)} h</td>
+                    <td style={{textAlign:"center",color:"var(--text2)"}}>{cfg.numSprints*cfg.horasSprint} h</td>
+                    <td style={{textAlign:"center",fontWeight:r.util>0?700:400,color:r.util>1?"var(--red-txt)":"inherit"}}>{r.plannedH>0?fPct(r.util):"-"}</td>
+                    <td className={r.cost?"td-tot":""}>{r.cost?"R$ "+fR(r.cost):"-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot><tr className="tfoot-row">
+                <td colSpan={5} style={{textAlign:"right"}}>CUSTO TOTAL DO PROJETO</td>
+                <td className="gold">R$ {fR(totalCost)}</td>
+              </tr></tfoot>
+            </table></div>
+            <div style={{padding:12}}><div className="cost-highlight" style={{maxWidth:340}}>
+              <div className="sub">💰 Custo Total do Projeto</div>
+              <div className="big">R$ {fR(totalCost)}</div>
+              <div className="sub">horas planejadas × salário × (sprint/4sem) ÷ capacidade</div>
+            </div></div></>
+          )}
+        </SB>
+      </div>
+      {entregas.length>0&&(
+        <div>
+          <ST icon="📦">Visão por Entrega</ST>
+          <SB p={0}><table>
+            <thead><tr>
+              <TH w={200} al>Entrega</TH><TH w={150}>DEV Efetivo (h)</TH>
+              <TH w={160} bg="#375623">Total c/ Margem (h)</TH><TH w={120}>% do Projeto</TH>
+            </tr></thead>
+            <tbody>
+              {entregas.map(e=>(
+                <tr key={e.n}>
+                  <td style={{fontWeight:600,paddingLeft:14}}>{e.n}</td>
+                  <td className="td-calc">{fn(e.dev)}</td>
+                  <td className="td-tot">{fn(e.tm)}</td>
+                  <td style={{textAlign:"center"}}>{epTot>0?`${(e.tm/epTot*100).toFixed(1)}%`:"-"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table></SB>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const TabHist=({hist,setHist})=>{
+  const upd=(i,k,v)=>setHist(r=>{const a=[...r];a[i]={...a[i],[k]:v};return a;});
+  const [q,setQ]=useState("");
+  const shown=useMemo(()=>{
+    const base=hist.map((r,i)=>({...r,_i:i}));
+    if(!q)return base;
+    const s=q.toLowerCase();
+    return base.filter(r=>(r.proj+r.cu+r.pkg).toLowerCase().includes(s));
+  },[hist,q]);
+  const sel={border:"none",background:"transparent",color:"#6b2800",fontWeight:600,fontSize:12,width:"100%",fontFamily:"inherit"};
+  return(
+    <div>
+      <div className="info-box">📚 <strong>Biblioteca de Referência</strong> — Registre funcionalidades concluídas para calibrar estimativas futuras.</div>
+      <input type="text" placeholder="🔍 Buscar por projeto, funcionalidade ou pacote..." value={q} onChange={e=>setQ(e.target.value)}
+        style={{border:"1.5px solid var(--border)",padding:"7px 12px",borderRadius:6,fontSize:12,width:"100%",maxWidth:420,marginBottom:12,fontFamily:"inherit"}}/>
+      <div className="tbl-wrap" style={{maxHeight:520}}>
+        <table>
+          <thead><tr>
+            <TH w={32}>#</TH><TH w={130} al>Projeto</TH><TH w={180} al>Funcionalidade</TH>
+            <TH w={120} al>Pacote</TH><TH w={100} bg="#7D5A00">H. DEV Real</TH>
+            <TH w={100} bg="var(--navy2)">Total Real (h)</TH><TH w={90}>Complexidade</TH>
+            <TH w={95}>Data</TH><TH w={200} al>Observações</TH>
+          </tr></thead>
+          <tbody>
+            {shown.map(row=>{
+              const i=row._i;
+              return(
+                <tr key={row.id}>
+                  <td style={{textAlign:"center",color:"var(--text3)",fontSize:11}}>{i+1}</td>
+                  {[["proj","left"],["cu","left"],["pkg","left"]].map(([k,al])=>(
+                    <td key={k} className="td-in" style={tdIn}><input value={row[k]} onChange={e=>upd(i,k,e.target.value)} style={{...iSt,textAlign:al}} placeholder="..."/></td>
+                  ))}
+                  {["hr","tr"].map(k=>(
+                    <td key={k} className="td-in" style={{...tdIn,textAlign:"center"}}><input type="number" value={row[k]} onChange={e=>upd(i,k,e.target.value)} style={{...iSt,textAlign:"center"}} placeholder="0"/></td>
+                  ))}
+                  <td className="td-in" style={{...tdIn,padding:"2px 4px"}}>
+                    <select value={row.cx} onChange={e=>upd(i,"cx",e.target.value)} style={sel}>
+                      <option value="">—</option>{CX_OPTS.map(c=><option key={c}>{c}</option>)}
+                    </select>
+                  </td>
+                  <td className="td-in" style={tdIn}><input type="date" value={row.dt} onChange={e=>upd(i,"dt",e.target.value)} style={{...iSt,textAlign:"center",fontSize:11}}/></td>
+                  <td className="td-in" style={tdIn}><input value={row.obs} onChange={e=>upd(i,"obs",e.target.value)} style={{...iSt,textAlign:"left"}} placeholder="Observações..."/></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="note" style={{marginTop:8}}>ℹ️ Registros: {hist.filter(r=>r.proj||r.cu).length}/{hist.length}{q?` · Mostrando ${shown.length} para "${q}"`:""}</p>
+    </div>
+  );
+};
+
+const TABS=[
+  {id:"cfg",l:"⚙️ Configurações"},
+  {id:"est",l:"📋 Estimativa Especialista"},
+  {id:"ativ",l:"➕ Atividades Compl."},
+  {id:"vg",l:"📊 Visão Geral"},
+  {id:"hist",l:"📚 Histórico"},
+];
+
+const App=()=>{
+  const [st,setSt]=useState(()=>{
+    const sv=load();
+    if(sv){
+      const cfg={...ICFG,...sv.cfg,profiles:sv.cfg?.profiles||ICFG.profiles};
+      return{cfg,est:sv.est||mkE(),ativ:sv.ativ||mkA(),tl:sv.tl||mkT(cfg.profiles),hist:sv.hist||mkH()};
+    }
+    return IS;
+  });
+  const [tab,setTab]=useState("cfg");
+  const {cfg,est,ativ,tl,hist}=st;
+  const setCfg=updater=>{
+    setSt(s=>{
+      const newCfg=typeof updater==="function"?updater(s.cfg):updater;
+      const oldP=s.cfg.profiles||DEFAULT_PROFILES;
+      const newP=newCfg.profiles||DEFAULT_PROFILES;
+      return{...s,cfg:newCfg,tl:syncTLWithProfiles(oldP,newP,s.tl)};
+    });
+  };
+  const set=k=>v=>setSt(s=>({...s,[k]:typeof v==="function"?v(s[k]):v}));
+  useEffect(()=>{save(st);},[st]);
+  const ep=useMemo(()=>calcEP(est,ativ,cfg),[est,ativ,cfg]);
+  const epTot=useMemo(()=>ep.reduce((s,r)=>s+r.tot,0),[ep]);
+  return(
+    <div style={{fontFamily:"'Segoe UI',Arial,sans-serif",fontSize:13,background:"var(--bg)",minHeight:"100vh"}}>
+      <div style={{background:"var(--navy)",color:"#fff",padding:"12px 22px",display:"flex",alignItems:"center",justifyContent:"space-between",boxShadow:"0 3px 12px rgba(28,26,78,.35)"}}>
+        <div style={{display:"flex",alignItems:"center",gap:14}}>
+          <div>
+            <div style={{fontSize:17,fontWeight:700,letterSpacing:"-.3px"}}>📐 Estimativa de Esforço</div>
+            <div style={{fontSize:11,opacity:.65,marginTop:1}}>{cfg.nomeProjeto}{cfg.cliente?` · ${cfg.cliente}`:""}</div>
+          </div>
+          <div style={{height:32,width:1,background:"rgba(255,255,255,.2)"}}/>
+          <div style={{fontSize:12,opacity:.75}}>Total: <strong style={{color:"#ffd580",fontSize:15}}>{fn(epTot)}h</strong></div>
+        </div>
+        <button onClick={()=>expXLSX(st,ep)} className="btn btn-primary" style={{display:"flex",alignItems:"center",gap:7,padding:"8px 18px",fontSize:13}}>
+          <span>⬇</span> Exportar Excel
+        </button>
+      </div>
+      <div style={{background:"var(--navy2)",display:"flex",gap:0,padding:"0 18px",overflowX:"auto",boxShadow:"0 2px 8px rgba(28,26,78,.2)"}}>
+        {TABS.map(t=>(
+          <button key={t.id} onClick={()=>setTab(t.id)}
+            style={{padding:"10px 18px",border:"none",color:tab===t.id?"#fff":"rgba(255,255,255,.55)",
+              fontWeight:tab===t.id?700:400,borderBottom:tab===t.id?"3px solid var(--orange)":"3px solid transparent",
+              borderTop:"none",cursor:"pointer",whiteSpace:"nowrap",fontSize:12,fontFamily:"inherit",transition:".15s",
+              background:tab===t.id?"rgba(240,90,40,.12)":"transparent"}}>
+            {t.l}
+          </button>
+        ))}
+      </div>
+      <div style={{padding:"20px 22px",maxWidth:1500,margin:"0 auto"}}>
+        {tab==="cfg"  &&<TabCfg  cfg={cfg} setCfg={setCfg}/>}
+        {tab==="est"  &&<TabEst  est={est} setEst={set("est")} cfg={cfg}/>}
+        {tab==="ativ" &&<TabAtiv ativ={ativ} setAtiv={set("ativ")} cfg={cfg}/>}
+        {tab==="vg"   &&<TabVG   tl={tl} setTL={set("tl")} cfg={cfg} ep={ep} est={est}/>}
+        {tab==="hist" &&<TabHist hist={hist} setHist={set("hist")}/>}
+      </div>
+    </div>
+  );
+};
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
